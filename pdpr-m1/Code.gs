@@ -38,7 +38,41 @@ function authorize_(p){
 function verifyStudent(p){authorize_(p);return true;}
 const JOBS=['nelayan','hutan','pesawah'];
 const GOODS={nelayan:'Ikan',hutan:'Kayu',pesawah:'Padi'};
+
+// V8 economy: replayable ledger; each trade changes the market for every stall.
+const E_IDS=['nelayan','hutan','pesawah'], E_NAMES={nelayan:'Ikan',hutan:'Kayu',pesawah:'Padi'};
+const E_UP={alat:{label:'Peralatan kerja',cost:{nelayan:2,hutan:3,pesawah:2}},rumah:{label:'Rumah desa',cost:{nelayan:3,hutan:5,pesawah:4}}};
+function eState(job){return {job,stock:Object.fromEntries(E_IDS.map(k=>[k,0])),received:Object.fromEntries(E_IDS.map(k=>[k,0])),harvest:0,effort:0,round:0,traded:0,up:{}}}
+function eOffers(s,target){
+ if(!E_IDS.includes(target))return [];
+ const others=E_IDS.filter(k=>k!==target),phase=s.round%3, shift=(s.round+E_IDS.indexOf(target))%3;
+ if(s.round===0&&target!==s.job)return [{label:'Tawaran pembukaan',cost:{[s.job]:1},out:1}];
+ let primary={label:'Tawaran istimewa · perlu dua hasil',cost:{[others[0]]:1+shift,[others[1]]:1+(phase===2?1:0)},out:Math.min(2+phase,2+shift+(phase===2?1:0))};
+ // Basic offer costs more: a safety route when the player lacks a second resource.
+ let base=target===s.job?others[(s.round+E_IDS.indexOf(target))%2]:s.job;
+ return [primary,{label:'Tawaran biasa · kos lebih tinggi',cost:{[base]:3+shift},out:1}];
+}
+function eCheck(s,cost,n){return Object.entries(cost).every(([k,v])=>Number.isSafeInteger(v*n)&&s.stock[k]>=v*n)}
+function eSafe(n){if(!Number.isSafeInteger(n)||n<0)throw Error('Jumlah tidak sah');return n}
+function eApply(s,e){
+ if(!Array.isArray(e))throw Error('Rekod tidak sah');
+ const [kind,a,b,n]=e;
+ if(kind==='h'){if(e.length!==2||!Number.isSafeInteger(a)||a<1)throw Error('Usaha tidak sah');let gain=eSafe(a*(s.up.alat?2:1));s.stock[s.job]=eSafe(s.stock[s.job]+gain);s.harvest=eSafe(s.harvest+gain);s.effort=eSafe(s.effort+a);return}
+ if(kind==='t'){const o=eOffers(s,a)[b];if(e.length!==4||!o||!Number.isSafeInteger(n)||n<1||!eCheck(s,o.cost,n))throw Error('Stok tidak mencukupi');let gain=eSafe(o.out*n);for(const [k,v] of Object.entries(o.cost))s.stock[k]-=v*n;s.stock[a]=eSafe(s.stock[a]+gain);s.received[a]=eSafe(s.received[a]+gain);s.traded=eSafe(s.traded+gain);s.round=eSafe(s.round+1);return}
+ if(kind==='u'){const u=E_UP[a];if(e.length!==2||!u||s.up[a]||!eCheck(s,u.cost,1))throw Error('Naik taraf belum layak');for(const [k,v] of Object.entries(u.cost))s.stock[k]-=v;s.up[a]=true;return}
+ throw Error('Rekod tidak sah');
+}
+function eDone(s){return E_IDS.filter(k=>k!==s.job).every(k=>s.received[k]>0)}
+function eCoins(s,done){return eSafe(s.effort*20+s.round*10+(done?30:0))}
+
 function validateAdventure_(p){
+ if(p.version===8){
+ if(!JOBS.includes(p.job)||!Array.isArray(p.ledger))throw Error('Rekod tidak sah.');
+ const s=eState(p.job); for(const e of p.ledger)eApply(s,e);
+ if(!eDone(s)||s.effort<1)throw Error('Barter belum lengkap.');
+ return {coins:eCoins(s,true),trades:s.traded,summary:s.effort+' kali usaha; '+s.harvest+' '+E_NAMES[s.job]+' dikutip; '+s.round+' transaksi; '+s.traded+' barang diterima; Stok: '+E_IDS.map(k=>s.stock[k]+' '+E_NAMES[k]).join(', ')+'; Naik taraf: '+(Object.keys(s.up).map(k=>E_UP[k].label).join(', ')||'Tiada')};
+ }
+
  if(!JOBS.includes(p.job)||!Number.isSafeInteger(p.harvested)||p.harvested<2||!p.trades||typeof p.trades!=='object')throw Error('Misi belum lengkap.');
  const other=JOBS.filter(j=>j!==p.job);
  if(!other.every(j=>Number.isSafeInteger(p.trades[j])&&p.trades[j]>0)||p.trades[p.job]!==0)throw Error('Barter belum lengkap.');
