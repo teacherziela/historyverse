@@ -2,11 +2,11 @@
 const SCHEDULE = {"2 Adil":["2027-01-04","2027-01-07"],"2 Bestari":["2027-01-04","2027-01-05","2027-01-07"],"2 Dedikasi":["2027-01-04","2027-01-05","2027-01-07"],"2 Progresif":["2027-01-04","2027-01-06","2027-01-07"],"2 Yakin":["2027-01-04","2027-01-05","2027-01-07"],"2 Harmoni":["2027-01-05","2027-01-06","2027-01-08"]};
 const CLASSES = Object.keys(SCHEDULE);
 const TZ='Asia/Kuala_Lumpur';
-const HEADERS = ['Minggu','Nama','Kelas','Tarikh hantar','Cop penyertaan','Langkah eksplorasi','Bekalan','Tenaga digunakan','Saat','Resit'];
+const HEADERS = ['Minggu','Nama','Kelas','Tarikh hantar','Cop penyertaan','Kerjaya','Hasil dibarter','History Coin','Saat','Resit'];
 const GOALS=['Lebih berani bertanya','Rajin belajar','Bantu kawan','Jaga tanggungjawab'];
 const INTERESTS=['Permainan','Cerita','Peta & gambar','Aktiviti kumpulan'];
 const ORDER=['🌅 Bangun pagi','🍽️ Sarapan','📖 Belajar','🌙 Tidur malam'];
-function doGet(){return HtmlService.createHtmlOutputFromFile('index').setTitle('HistoryVerse • Pasport Pengembara').addMetaTag('viewport','width=device-width, initial-scale=1');}
+function doGet(){return HtmlService.createHtmlOutputFromFile('index').setTitle('HistoryVerse • Desa Barter').addMetaTag('viewport','width=device-width, initial-scale=1');}
 function setup_(){
  const p=PropertiesService.getScriptProperties();
  if(p.getProperty('PDPR_SHEET_ID'))throw Error('Rekod sudah disediakan. Jangan jalankan lagi.');
@@ -36,23 +36,23 @@ function authorize_(p){
  return {name:matches[0][0],kelas:p.kelas};
 }
 function verifyStudent(p){authorize_(p);return true;}
-const ISLAND="S..#..L.#...#...~#.....W..~.#.~.#....#..C....~..E";
-const SUPPLY_IDS=['rope','flare','water'];
-const CORRECT={L:1,W:1,C:2};
+const JOBS=['nelayan','hutan','pesawah'];
+const GOODS={nelayan:'Ikan',hutan:'Hasil hutan',pesawah:'Padi'};
 function validateAdventure_(p){
- if(!Number.isInteger(p.seed)||p.seed<100||p.seed>999||!Array.isArray(p.route)||p.route.length<2||p.route.length>300||p.route[0]!==0||p.route[p.route.length-1]!==48||!p.answers||!Array.isArray(p.kit)||p.kit.length!==3||new Set(p.kit).size!==3||!SUPPLY_IDS.every(k=>p.kit.includes(k))||String(p.signal)!==String(p.seed))throw Error('Misi tidak lengkap.');
- let energy=0,visited=new Set();for(let i=0;i<p.route.length;i++){let pos=p.route[i];if(!Number.isInteger(pos)||pos<0||pos>=ISLAND.length||ISLAND[pos]==='#')throw Error('Laluan tidak sah.');if(i){let prev=p.route[i-1];if(Math.abs(Math.floor(pos/7)-Math.floor(prev/7))+Math.abs(pos%7-prev%7)!==1)throw Error('Laluan tidak sah.');energy+=ISLAND[pos]==='~'?2:1;}if('LWC'.includes(ISLAND[pos]))visited.add(ISLAND[pos]);}
- if(!Object.keys(CORRECT).every(k=>visited.has(k)&&p.answers[k]===CORRECT[k]))throw Error('Petunjuk belum lengkap.');return energy;
+ if(!JOBS.includes(p.job)||!Array.isArray(p.events)||p.events.length!==6||p.events[5]!=='finish')throw Error('Misi belum lengkap.');
+ const harvest=p.events.slice(0,3), trades=p.events.slice(3,5);
+ if(![1,2,3].every(n=>harvest.includes('harvest:'+p.job+':'+n))||!JOBS.filter(j=>j!==p.job).every(j=>trades.includes('trade:'+j)))throw Error('Hasil dan barter belum lengkap.');
+ return 150;
 }
 function submitMission(p){
  const lock=LockService.getScriptLock();lock.waitLock(10000);try{
  const student=authorize_(p);
  if(p.week!=='M1'||!Number.isInteger(p.elapsed)||p.elapsed<0||p.elapsed>604800)throw Error('Misi belum lengkap.');
- const energy=validateAdventure_(p);
+ const coins=validateAdventure_(p);
  const sh=getBook_().getSheetByName(student.kelas);
  if(sh.getLastRow()>1){const ex=sh.getRange(2,1,sh.getLastRow()-1,10).getValues().find(r=>r[0]==='M1'&&norm_(r[1])===norm_(student.name));if(ex)return {receipt:String(ex[9]),duplicate:true};}
  const receipt=Utilities.getUuid().slice(0,12);const safeName=String(student.name).replace(/^[=+@-]/,"'$&");
- sh.appendRow(['M1',safeName,student.kelas,new Date(),3,p.route.length-1,'Tali, lampu isyarat, air',String(energy),p.elapsed,receipt]);SpreadsheetApp.flush();return {receipt};
+ sh.appendRow(['M1',safeName,student.kelas,new Date(),3,p.job,JOBS.filter(j=>j!==p.job).map(j=>GOODS[j]).join(', '),String(coins),p.elapsed,receipt]);SpreadsheetApp.flush();return {receipt};
  }finally{lock.releaseLock();}
 }
 
