@@ -2,7 +2,7 @@
 const SCHEDULE = {"2 Adil":["2027-01-04","2027-01-07"],"2 Bestari":["2027-01-04","2027-01-05","2027-01-07"],"2 Dedikasi":["2027-01-04","2027-01-05","2027-01-07"],"2 Progresif":["2027-01-04","2027-01-06","2027-01-07"],"2 Yakin":["2027-01-04","2027-01-05","2027-01-07"],"2 Harmoni":["2027-01-05","2027-01-06","2027-01-08"]};
 const CLASSES = Object.keys(SCHEDULE);
 const TZ='Asia/Kuala_Lumpur';
-const HEADERS = ['Minggu','Nama','Kelas','Tarikh hantar','Cop penyertaan','Kerjaya','Hasil dibarter','History Coin','Saat','Resit'];
+const HEADERS = ['Minggu','Nama','Kelas','Tarikh hantar','Cop penyertaan','Kerjaya','Usaha dan barter','History Coin','Saat','Resit'];
 const GOALS=['Lebih berani bertanya','Rajin belajar','Bantu kawan','Jaga tanggungjawab'];
 const INTERESTS=['Permainan','Cerita','Peta & gambar','Aktiviti kumpulan'];
 const ORDER=['🌅 Bangun pagi','🍽️ Sarapan','📖 Belajar','🌙 Tidur malam'];
@@ -37,22 +37,26 @@ function authorize_(p){
 }
 function verifyStudent(p){authorize_(p);return true;}
 const JOBS=['nelayan','hutan','pesawah'];
-const GOODS={nelayan:'Ikan',hutan:'Hasil hutan',pesawah:'Padi'};
+const GOODS={nelayan:'Ikan',hutan:'Kayu',pesawah:'Padi'};
 function validateAdventure_(p){
- if(!JOBS.includes(p.job)||!Array.isArray(p.events)||p.events.length!==6||p.events[5]!=='finish')throw Error('Misi belum lengkap.');
- const harvest=p.events.slice(0,3), trades=p.events.slice(3,5);
- if(![1,2,3].every(n=>harvest.includes('harvest:'+p.job+':'+n))||!JOBS.filter(j=>j!==p.job).every(j=>trades.includes('trade:'+j)))throw Error('Hasil dan barter belum lengkap.');
- return 150;
+ if(!JOBS.includes(p.job)||!Number.isSafeInteger(p.harvested)||p.harvested<2||!p.trades||typeof p.trades!=='object')throw Error('Misi belum lengkap.');
+ const other=JOBS.filter(j=>j!==p.job);
+ if(!other.every(j=>Number.isSafeInteger(p.trades[j])&&p.trades[j]>0)||p.trades[p.job]!==0)throw Error('Barter belum lengkap.');
+ const trades=other.reduce((sum,j)=>sum+p.trades[j],0);
+ if(!Number.isSafeInteger(trades)||trades>p.harvested)throw Error('Stok tidak mencukupi.');
+ const coins=p.harvested*20+trades*10+30;
+ if(!Number.isSafeInteger(coins))throw Error('Rekod tidak sah.');
+ return {coins,trades,summary:p.harvested+' '+GOODS[p.job]+' dikutip; '+other.map(j=>p.trades[j]+' '+GOODS[j]).join(', ')+' diterima'};
 }
 function submitMission(p){
  const lock=LockService.getScriptLock();lock.waitLock(10000);try{
  const student=authorize_(p);
  if(p.week!=='M1'||!Number.isInteger(p.elapsed)||p.elapsed<0||p.elapsed>604800)throw Error('Misi belum lengkap.');
- const coins=validateAdventure_(p);
+ const result=validateAdventure_(p);
  const sh=getBook_().getSheetByName(student.kelas);
  if(sh.getLastRow()>1){const ex=sh.getRange(2,1,sh.getLastRow()-1,10).getValues().find(r=>r[0]==='M1'&&norm_(r[1])===norm_(student.name));if(ex)return {receipt:String(ex[9]),duplicate:true};}
  const receipt=Utilities.getUuid().slice(0,12);const safeName=String(student.name).replace(/^[=+@-]/,"'$&");
- sh.appendRow(['M1',safeName,student.kelas,new Date(),3,p.job,JOBS.filter(j=>j!==p.job).map(j=>GOODS[j]).join(', '),String(coins),p.elapsed,receipt]);SpreadsheetApp.flush();return {receipt};
+ sh.appendRow(['M1',safeName,student.kelas,new Date(),3,p.job,result.summary,String(result.coins),p.elapsed,receipt]);SpreadsheetApp.flush();return {receipt};
  }finally{lock.releaseLock();}
 }
 
