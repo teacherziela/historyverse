@@ -27,8 +27,6 @@ function norm_(s){return String(s||'').trim().replace(/\s+/g,' ').toLocaleUpperC
 function today_(){return Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd');}
 function authorize_(p){
  if(!p||!CLASSES.includes(p.kelas)||typeof p.name!=='string'||p.name.length>100||p.name.trim().length<3)throw Error('Pilih kelas dan masukkan nama penuh.');
- const date=today_();
- if(!SCHEDULE[p.kelas].includes(date))throw Error('Misi belum dibuka untuk kelas anda pada hari ini.');
  const sh=getBook_().getSheetByName('Senarai Murid');if(!sh||sh.getLastRow()<2)throw Error('Senarai murid belum disediakan.');
  const rows=sh.getRange(2,1,sh.getLastRow()-1,2).getDisplayValues();
  const matches=rows.filter(r=>r[1]===p.kelas&&norm_(r[0])===norm_(p.name));
