@@ -25,11 +25,14 @@ function eOffers(s,target){
 }
 function eCheck(s,cost,n){return Object.entries(cost).every(([k,v])=>Number.isSafeInteger(v*n)&&s.stock[k]>=v*n)}
 function eSafe(n){if(!Number.isSafeInteger(n)||n<0)throw Error('Jumlah tidak sah');return n}
+
+function saleCap(s,target,qty){return Math.max(1,Math.floor(qty*(2+(s.round+E_IDS.indexOf(target))%3)/3));}
 function eApply(s,e){
  if(!Array.isArray(e))throw Error('Rekod tidak sah');
  const [kind,a,b,n]=e;
  if(kind==='h'){if(e.length!==2||!Number.isSafeInteger(a)||a<1)throw Error('Usaha tidak sah');let gain=eSafe(a*(s.up.alat?2:1));s.stock[s.job]=eSafe(s.stock[s.job]+gain);s.harvest=eSafe(s.harvest+gain);s.effort=eSafe(s.effort+a);return}
  if(kind==='t'){const o=eOffers(s,a)[b];if(e.length!==4||!o||!Number.isSafeInteger(n)||n<1||!eCheck(s,o.cost,n))throw Error('Stok tidak mencukupi');let gain=eSafe(o.out*n);for(const [k,v] of Object.entries(o.cost))s.stock[k]-=v*n;s.stock[a]=eSafe(s.stock[a]+gain);s.received[a]=eSafe(s.received[a]+gain);s.traded=eSafe(s.traded+gain);s.round=eSafe(s.round+1);return}
+ if(kind==='s'){const [,target,give,ask]=e;if(e.length!==4||!E_IDS.includes(target)||target===s.job||!Number.isSafeInteger(give)||give<1||!Number.isSafeInteger(ask)||ask<1||s.stock[s.job]<give||ask>saleCap(s,target,give))throw Error('Tawaran tidak dipersetujui atau stok tidak cukup');s.stock[s.job]-=give;s.stock[target]=eSafe(s.stock[target]+ask);s.received[target]=eSafe(s.received[target]+ask);s.traded=eSafe(s.traded+ask);s.round=eSafe(s.round+1);return}
  if(kind==='u'){const u=E_UP[a];if(e.length!==2||!u||s.up[a]||!eCheck(s,u.cost,1))throw Error('Naik taraf belum layak');for(const [k,v] of Object.entries(u.cost))s.stock[k]-=v;s.up[a]=true;return}
  throw Error('Rekod tidak sah');
 }
@@ -432,7 +435,7 @@ harvest=function(t){
  let s=sceneBase11('wood','Hutan desa','Jom tebang pokok matang!','Tekan batang pokok atau hayun kapak.');
  function render(){
  if(scene11!==s)return;s.actions.replaceChildren();s.hit=[];
- if(s.phase==='success'){s.speech.textContent='Bagus! Anak pokok dah ditanam.';s.msg.textContent='Kayu masuk ke bakul.';s.actions.append(button11('Tebang pokok lain',()=>{s.n=0;s.phase='work';s.chopAt=0;s.fallAt=0;render()}),button11('Ke pasar →',()=>{shut11();openMarket()},'secondary'));return}
+ if(s.phase==='success'){s.speech.textContent='Bagus! Anak pokok dah ditanam.';s.msg.textContent='Kayu masuk ke bakul.';s.actions.append(button11('Tebang pokok lain',()=>{s.n=0;s.phase='work';s.chopAt=0;s.fallAt=0;render()}),button11('Buka gerai sendiri →',()=>{shut11();openSell12()},'secondary'));return}
  if(s.phase==='plant'){s.speech.textContent='Pokok dah tumbang! Tanam semula.';s.msg.textContent='Tekan pangkal pokok untuk tanam anak pokok.';s.hit.push([535,420,700,560,plant]);s.actions.append(button11('🌱 Tanam semula',plant));return}
  s.speech.textContent=s.locked?(s.fallAt?'Hati-hati, pokok tumbang!':'Hayun kapak!'):'Tebang pokok matang.';
  s.msg.textContent=s.locked?'':'Tebangan '+s.n+'/3 · Tekan batang pokok';
@@ -445,5 +448,98 @@ harvest=function(t){
  setTimeout(()=>{if(scene11!==s)return;s.n++;s.chopAt=0;if(s.n>=3){s.fallAt=performance.now();render();setTimeout(()=>{if(scene11!==s)return;s.locked=false;s.phase='plant';render()},1000)}else{s.locked=false;render()}},760)
  }render()
 };
+
+
+/* V12 all work: hands and tool share the same articulated pose. */
+function workerTool12(c,t,kind,p,x,y,goal,phase){
+ // Render side-facing figure and linked two-handed tool. World coordinates are shared by tips, hands and interaction.
+ let bob=Math.sin(t/500)*1.8,gy=y-103,gx=x+55,ang=kind==='fish'?-1.15:-.4;
+ if(kind==='rice'&&p>=0){let f=Math.sin(p*Math.PI);ang=-.95+f*1.25;gx=x+40+f*50;gy=y-108+f*23}
+ if(kind==='fish'&&p>=0){let f=Math.sin(p*Math.PI);ang=-1.15-f*.95;gx=x+56-f*23;gy=y-103-f*20}
+ if(phase==='plant'){ang=.25;gx=x+45;gy=y-66}
+ oval11(c,x,y+4,66,15,'#344d4677','#344d4600');
+ limb12(c,x-16,y-55,x-23,y-9,23,'#5d737b','#35444f');limb12(c,x+17,y-55,x+32,y-8,22,'#63707b','#35444f');
+ oval11(c,x-24,y-3,22,11,'#514d45','#2c302d');oval11(c,x+36,y-3,22,11,'#514d45','#2c302d');
+ let col=kind==='fish'?'#367eaa':'#c09a3f';let hx=gx+Math.cos(ang)*26,hy=gy+Math.sin(ang)*26;
+ limb12(c,x+15,y-132,x+39,y-103,24,col,'#3a5558');limb12(c,x+39,y-103,hx,hy,15,'#dfaa7a','#ad744b');
+ oval11(c,x,y-90,38,52,col,kind==='fish'?'#24506a':'#84692f');oval11(c,x,y-165+bob,41,45,'#f4c69e','#b97b51');
+ oval11(c,x-37,y-160,9,13,'#e9b483','#ad714d');oval11(c,x,y-197,47,15,'#f7db9b','#a9874d');oval11(c,x-4,y-210,31,22,'#f3dda2','#b38b4d');
+ oval11(c,x+19,y-170,8,11,'#fff9ed','#d3c0ad');oval11(c,x+22,y-170,5,7,'#26313a','#202827');oval11(c,x+36,y-157,11,8,'#edb38a','#bf7953');
+ let len=kind==='fish'?220:112,tipx=gx+Math.cos(ang)*len,tipy=gy+Math.sin(ang)*len;
+ if(phase==='plant'){rice11(c,gx+18,gy+9,.36,true)}
+ else if(kind==='fish'){
+ line11(c,gx-Math.cos(ang)*24,gy-Math.sin(ang)*24,tipx,tipy,8,'#996d3a');line11(c,gx,gy,tipx,tipy,3,'#e9c17c');
+ oval11(c,gx-7,gy+8,14,12,'#adb8b9','#52646b');line11(c,tipx,tipy,goal.x,goal.y,1.8,'#f1f6dc');
+ }else{
+ line11(c,gx-Math.cos(ang)*14,gy-Math.sin(ang)*14,tipx,tipy,12,'#a27a43');
+ c.save();c.translate(tipx,tipy);c.rotate(ang);c.strokeStyle='#51656c';c.lineWidth=16;c.beginPath();c.arc(14,-15,35,.2,2.8);c.stroke();c.strokeStyle='#e0e8e4';c.lineWidth=9;c.beginPath();c.arc(14,-15,35,.2,2.8);c.stroke();c.restore();
+ }
+ oval11(c,hx,hy,10,11,'#f8c994','#b77b50');limb12(c,x+24,y-130,x+25,y-97,25,col,'#436f5c');limb12(c,x+25,y-97,gx,gy,17,'#edb783','#ac734d');oval11(c,gx,gy,11,12,'#ffd1a1','#b6794d');
+}
+function paintFish12(s,t){
+ let c=s.ctx;terrain11(c,'fish',t);
+ let p=s.actionAt?Math.min(1,(performance.now()-s.actionAt)/850):-1;
+ const fishX=620+Math.sin(t/700)*95,fishY=335+Math.sin(t/520)*15;
+ for(let i=0;i<5;i++){let x=90+i*200+Math.sin(t/850+i)*36,y=280+i%2*75;fish11(c,x,y,.55)}
+ let target=s.locked||s.phase==='success'?{x:mix12(s.catchX||fishX,430,s.phase==='success'?1:smooth12(Math.max(0,p))),y:mix12(s.catchY||fishY,420,s.phase==='success'?1:smooth12(Math.max(0,p)))-Math.sin(Math.max(0,p)*Math.PI)*140}:{x:fishX,y:fishY}; 
+ if(s.phase==='success')target={x:435,y:425};
+ if(s.phase!=='success'){oval11(c,fishX,fishY+12,50,9,'#c7edf077','#c7edf000');if(!s.locked)fish11(c,fishX,fishY,1.2)}
+ workerTool12(c,t,'fish',p,300,510,target,'work');
+ if(s.locked||s.phase==='success'){fish11(c,target.x,target.y,1.05);if(s.phase==='success')text11(c,'+'+(econ.up.alat?2:1)+' Ikan',510,400,28,'#fff3b4')}
+ else{oval11(c,fishX,fishY,8,8,'#ffc962','#e55b47');s.fishX=fishX;s.fishY=fishY}
+}
+function paintRice12(s,t){
+ let c=s.ctx;terrain11(c,'rice',t);
+ for(let i=0;i<7;i++)for(let j=0;j<3;j++)rice11(c,60+i*145,260+j*38,.55+j*.18);
+ let p=s.actionAt?Math.min(1,(performance.now()-s.actionAt)/760):-1;
+ for(let i=0;i<3;i++)rice11(c,470+i*150,505,1.45,s.n>i||s.phase==='success');
+ let target=Math.min(s.n,2),x=s.phase==='plant'||s.phase==='success'?370:320+target*150;
+ workerTool12(c,t,'rice',p,x,513,{x:470+target*150,y:445},s.phase==='plant'||s.phase==='success'?'plant':'work');
+ if(s.phase==='success'){for(let i=0;i<3;i++)rice11(c,470+i*150,505,.6,true);text11(c,'+'+(econ.up.alat?2:1)+' Padi',730,415,28,'#fff4b8')}
+ else if(p>.44&&p<.87){for(let i=0;i<5;i++)oval11(c,470+target*150+Math.sin(i*2)*35*p,445-i*8-30*p,5,9,'#ffe4a2','#b49a3e')}
+}
+const forestPaint12=paint11;paint11=function(s,t){if(s.kind==='fish'||s.kind==='rice'){s.ctx.clearRect(0,0,W11,H11);if(s.kind==='fish')paintFish12(s,t);else paintRice12(s,t)}else if(s.kind==='sell'){s.ctx.clearRect(0,0,W11,H11);paintSell12(s,t)}else forestPaint12(s,t)};
+const forestHarvest12=harvest;
+harvest=function(t){
+ if(job==='hutan'){forestHarvest12(t);return}
+ let f=job==='nelayan',s=sceneBase11(f?'fish':'rice',f?'Jeti nelayan':'Sawah padi',f?'Tarik ikan dengan joran!':'Tuai padi dengan sabit.',f?'Tekan ikan apabila dekat.':'Tekan rumpun padi yang matang.');
+ function render(){if(scene11!==s)return;s.actions.replaceChildren();s.hit=[];
+ if(s.phase==='success'){s.speech.textContent=f?'Ikan berjaya dinaikkan!':'Padi dituai dan ditanam semula!';s.msg.textContent='Hasil masuk ke bakul.';s.actions.append(button11('Kerja lagi',()=>{s.phase='work';s.n=0;s.actionAt=0;render()}),button11('Buka gerai sendiri →',()=>{shut11();openSell12()},'secondary'));return}
+ if(s.phase==='plant'){s.speech.textContent='Tanam semula benih padi.';s.msg.textContent='Tekan tanah untuk menanam.';s.hit.push([430,380,850,550,()=>got()]);s.actions.append(button11('🌱 Tanam benih',got));return}
+ s.speech.textContent=s.locked?(f?'Tarik joran!':'Hayun sabit!'):(f?'Ikan di air. Cuba tangkap!':'Tuai rumpun matang.');
+ s.msg.textContent=s.locked?'':f?'Tekan ikan atau tarik joran.':'Rumpun dituai '+s.n+'/3';
+ s.actions.append(button11(s.locked?'Sedang bekerja…':f?'🎣 Tarik joran':'🌾 Hayun sabit '+s.n+'/3',act,'',s.locked),button11('Ke pasar →',()=>{shut11();openMarket()},'secondary',s.locked));
+ if(!s.locked)s.hit.push(f?[480,265,790,405,act]:[410+s.n*150,350,550+s.n*150,530,act]);
+ }
+ function got(){if(scene11!==s||s.phase==='success')return;applyE(['h',1]);update();sceneStock11();s.phase='success';s.locked=false;tone();render()}
+ function act(){if(scene11!==s||s.locked)return;s.locked=true;s.actionAt=performance.now();s.catchX=s.fishX;s.catchY=s.fishY;render();setTimeout(()=>{if(scene11!==s)return;tone();s.locked=false;s.actionAt=0;if(f)got();else{if(++s.n===3)s.phase='plant';render()}},f?850:760)}
+ render()
+};
+function paintSell12(s,t){
+ let c=s.ctx;terrain11(c,'market',t);
+ for(let i=0;i<3;i++)stall11(c,120+i*380,290,.43,ids[i],t);
+ // Customer in front of the student's counter; both goods visibly laid out.
+ person11(c,520,444,1.45,col11[s.target],t,s.phase==='success');
+ poly11(c,[[160,405],[840,405],[980,620],[20,620]],'#c5935d');poly11(c,[[160,405],[840,405],[810,422],[190,422]],'#eed1a0');
+ for(let i=0;i<6;i++)line11(c,160+i*136,405,20+i*192,620,2,'#b78c59');
+ oval11(c,300,490,84,25,'#986a3e','#81562b');oval11(c,728,490,84,25,'#986a3e','#81562b');
+ item11(c,job,300,470,1.35);item11(c,s.target,728,470,1.35);
+ text11(c,s.give+' '+G11[job],300,532,22,'#57371e');text11(c,s.ask+' '+G11[s.target],728,532,22,'#57371e');text11(c,'⇄',510,476,43,'#fff3c0');
+ if(s.phase==='success'){text11(c,'SETUJU!',510,410,32,'#fff1b0')}
+}
+function openSell12(){
+ if(scene11)shut11();stage=1;destination=null;player={x:15,z:20};cam={x:15,z:20};update();
+ let s=sceneBase11('sell','Gerai anda · Pelanggan NPC','Saya nak beli '+G11[job]+'. Berapa nilai tukaran?','Tetapkan jumlah hasil dan barang yang anda mahu.');
+ let buyers=ids.filter(k=>k!==job);s.target=buyers[econ.round%2];s.give=1;s.ask=1;
+ function render(){if(scene11!==s)return;s.actions.replaceChildren();s.hit=[];
+ if(s.phase==='success'){s.speech.textContent='Setuju! Terima kasih, peniaga!';s.msg.textContent='Pertukaran selesai. Stok dikemas kini.';s.actions.append(button11('Pelanggan seterusnya',()=>{shut11();openSell12()}),button11('Ke pasar',()=>{shut11();marketBoard()},'secondary'),button11('Kerja lagi',()=>{shut11();switchZone(0)},'secondary'));return}
+ let avail=inventory[job]||0;let box=el11('div','sOffer');box.append(el11('b','','Beri '+G11[job]),button11('−',()=>{s.give--;render()},'',s.give<=1),el11('b','',s.give),button11('+',()=>{s.give++;render()},'',s.give>=avail),el11('b','','Minta '+G11[s.target]),button11('−',()=>{s.ask--;render()},'',s.ask<=1),el11('b','',s.ask),button11('+',()=>{s.ask++;render()},'',s.ask>=Number.MAX_SAFE_INTEGER));
+ function propose(){if(scene11!==s||s.phase==='success'||s.give>avail)return;let cap=saleCap(econ,s.target,s.give);if(s.ask>cap){s.speech.textContent='Banyak sangat. Saya hanya mampu beri '+cap+' '+G11[s.target]+'.';s.msg.textContent='Runding nilai atau cuba pelanggan lain.';return}
+ applyE(['s',s.target,s.give,s.ask]);update();sceneStock11();s.phase='success';tone();render()}
+ s.speech.textContent='Saya nak '+G11[job]+'. Saya bawa '+G11[s.target]+' untuk tukaran.';s.msg.textContent=avail?'Tetapkan kadar anda, kemudian ajukan tawaran.':'Stok kosong. Kembali bekerja.';
+ box.append(button11('Ajukan tawaran',propose,'',!avail||s.give>avail));s.actions.append(box,button11('Pelanggan lain',()=>{s.target=buyers.find(x=>x!==s.target);s.ask=1;render()},'secondary'),button11('Ke pasar',()=>{shut11();marketBoard()},'secondary'));s.hit.push([170,420,850,540,propose]);
+ }render()
+}
+const oldBoard12=marketBoard;marketBoard=function(){oldBoard12();if(scene11?.kind==='market')scene11.actions.prepend(button11('🏪 Buka gerai sendiri',()=>{shut11();openSell12()}))};
 
 </script></body></html>
